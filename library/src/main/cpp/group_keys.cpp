@@ -228,6 +228,28 @@ Java_network_loki_messenger_libsession_1util_GroupKeysConfig_activeKeyMessages(J
 }
 
 extern "C"
+JNIEXPORT jobject JNICALL
+Java_network_loki_messenger_libsession_1util_GroupKeysConfig_unretainedHashes(JNIEnv *env,
+                                                                               jobject thiz) {
+    return jni_utils::run_catching_cxx_exception_or_throws<jobject>(env, [=] {
+        return jni_utils::jstring_list_from_collection(env, ptrToKeys(env, thiz)->unretained_hashes());
+    });
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_network_loki_messenger_libsession_1util_GroupKeysConfig_replaceMessageHash(JNIEnv *env,
+                                                                                 jobject thiz,
+                                                                                 jstring stored_hash,
+                                                                                 jstring returned_hash) {
+    return jni_utils::run_catching_cxx_exception_or_throws<jboolean>(env, [&] {
+        return ptrToKeys(env, thiz)->replace_message_hash(
+                jni_utils::JavaStringRef(env, stored_hash).view(),
+                jni_utils::JavaStringRef(env, returned_hash).view());
+    });
+}
+
+extern "C"
 JNIEXPORT jbyteArray JNICALL
 Java_network_loki_messenger_libsession_1util_GroupKeysConfig_makeSubAccount(JNIEnv *env,
                                                                             jobject thiz,
