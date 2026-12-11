@@ -1,0 +1,32 @@
+# Builds the library and uploads it to the project's maven repository. The manual event lets a
+# maintainer start a run from the CI web UI, which is how a release is published when no push or tag
+# webhook reaches the server. A manual run on a commit that carries a release tag publishes exactly
+# that tag's version, because the version comes from `git describe`.
+when:
+  event: [push, tag, manual]
+
+steps:
+  - name: fetch history, tags and submodules
+    image: registry.oxen.rocks/lokinet-ci-android:latest
+    commands:
+      # The default clone fetches only the commit being built, and fetches tags only for a tag event.
+      # `git describe` needs both the tags and the history that leads back to them.
+      - if [ -f .git/shallow ]; then git fetch --unshallow --tags; else git fetch --tags; fi
+      - git submodule update --init --recursive --depth=1
+
+  - name: publish
+    image: registry.oxen.rocks/lokinet-ci-android:latest
+    environment:
+      ANDROID_HOME: /usr/lib/android-sdk
+    commands:
+      - env VERSION=`git describe --tags --dirty` ./gradlew publish
+
+  - name: upload the artifact
+    image: registry.oxen.rocks/lokinet-ci-android:latest
+    environment:
+      SSH_KEY:
+        from_secret: SSH_KEY
+    commands:
+      # The upload script reads the repository name and the workspace path under their Drone names.
+      - export DRONE_REPO="$${CI_REPO}" DRONE_WORKSPACE="$${CI_WORKSPACE}"
+      - ./scripts/upload-maven-artifacts.py
