@@ -5,6 +5,12 @@
 when:
   event: [push, tag, manual]
 
+# Without both labels a workflow can be given to any agent, including the macOS ones, which run steps
+# directly on the host instead of in the image.
+labels:
+  backend: docker
+  platform: linux/amd64
+
 steps:
   - name: fetch history, tags and submodules
     image: registry.oxen.rocks/lokinet-ci-android:latest
