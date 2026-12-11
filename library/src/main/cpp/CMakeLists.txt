@@ -13,7 +13,9 @@ project("session_util")
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_CXX_FLAGS -Wno-deprecated-declarations)
+# Append: a plain set() here replaces whatever the NDK toolchain put in CMAKE_CXX_FLAGS_INIT, and
+# does so before the add_subdirectory below, so libsession-util loses those flags as well.
+string(APPEND CMAKE_CXX_FLAGS " -Wno-deprecated-declarations")
 
 # Creates and names a library, sets it as either STATIC
 # or SHARED, and provides the relative paths to its source code.
@@ -119,6 +121,23 @@ add_library( # Sets the name of the library.
         SHARED
         # Provides a relative path to your source file(s).
         ${SOURCES})
+
+# A RAII wrapper with a real destructor but no assignment operators still gets an implicit
+# copy-assignment, so `lhs = f()` shallow-copies the handle and then lets the temporary's destructor
+# free it -- leaving lhs owning something already released. JavaLocalRef had exactly this shape and
+# it reached users as a dangling JNI local reference, surfacing far from the cause (a SIGSEGV inside
+# an unrelated Kotlin serializer). Nothing at runtime catches it; this does, at the call site.
+#
+# Deliberately the narrow -with-user-provided-dtor form rather than -Wdeprecated-copy-with-dtor:
+# every wrapper of this kind has a destructor with a body, while the broader flag also fires on
+# user-declared destructors in libsession-util's own headers, which we do not own.
+#
+# --system-header-prefix keeps it to code we own: the warning is a property of the whole translation
+# unit, and libsession-util's headers have their own instances (sodium_array.hpp) that are not ours
+# to change and are not this bug.
+target_compile_options(session_util PRIVATE
+        -Werror=deprecated-copy-with-user-provided-dtor
+        --system-header-prefix=session/)
 
 target_include_directories(session_util
         PRIVATE

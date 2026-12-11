@@ -305,6 +305,31 @@ interface ReadableGroupKeysConfig {
     fun supplementFor(userSessionIds: List<String>): ByteArray
     fun pendingConfig(): ByteArray?
     fun activeHashes(): List<String>
+
+    /**
+     * The raw bytes of the currently active keys messages, keyed by message hash — the same messages
+     * [activeHashes] names.
+     *
+     * Re-storing these bytes unchanged is what lets a NON-ADMIN repair a group whose keys have expired
+     * from the swarm: a keys message is signed by an admin and padded from the group secret key, so it
+     * cannot be regenerated, but bytes already held push back as-is and land on the same hash.
+     *
+     * Bytes are retained on LOAD, not on authorship, so a device that has just rekeyed holds nothing for
+     * the message it created until it loads that message back. Entries are absent for messages loaded
+     * before retention existed and for those whose bytes the retention rules dropped (see
+     * [unretainedHashes]). A missing entry means "cannot recover this one" rather than an error.
+     */
+    fun activeKeyMessages(): Map<String, ByteArray>
+
+    /**
+     * Returns the active hashes whose message bytes the retention rules dropped. They are a subset of
+     * [activeHashes] with no entry in [activeKeyMessages].
+     *
+     * These hashes stay active and should keep being renewed, but their messages should not be fetched
+     * to get the bytes back, because loading them drops the bytes again.
+     */
+    fun unretainedHashes(): List<String>
+
     fun encrypt(plaintext: ByteArray): ByteArray
     fun decrypt(ciphertext: ByteArray): Pair<ByteArray, String>?
     fun keys(): List<ByteArray>
@@ -318,6 +343,17 @@ interface MutableGroupKeysConfig : ReadableGroupKeysConfig {
     fun makeSubAccount(sessionId: String, canWrite: Boolean = true, canDelete: Boolean = false): ByteArray
     fun loadKey(message: ByteArray, hash: String, timestampMs: Long): Boolean
     fun loadAdminKey(adminKey: ByteArray)
+
+    /**
+     * This records the hash the storage server returned when this device re-stored the bytes of the keys
+     * message [storedHash], from [activeKeyMessages].
+     *
+     * When the two differ, [returnedHash] takes the place of [storedHash] and the bytes move with it.
+     * Without this, [storedHash] would stay active while missing from the swarm, and every check would
+     * re-store the same bytes. It returns true if anything changed. Equal hashes, an empty
+     * [returnedHash], or a [storedHash] that is not active change nothing.
+     */
+    fun replaceMessageHash(storedHash: String, returnedHash: String): Boolean
 }
 
 external fun createConfigObject(
