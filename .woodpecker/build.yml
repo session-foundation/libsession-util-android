@@ -5,13 +5,22 @@
 when:
   event: [push, tag, manual]
 
+# Without both labels a workflow can be given to any agent, including the macOS ones, which run steps
+# directly on the host instead of in the image.
+labels:
+  backend: docker
+  platform: linux/amd64
+
 steps:
   - name: fetch history, tags and submodules
     image: registry.oxen.rocks/lokinet-ci-android:latest
     commands:
       # The default clone fetches only the commit being built, and fetches tags only for a tag event.
-      # `git describe` needs both the tags and the history that leads back to them.
-      - if [ -f .git/shallow ]; then git fetch --unshallow --tags; else git fetch --tags; fi
+      # `git describe` needs both the tags and the history that leads back to them. The fetch must not
+      # recurse into submodules: it would then fetch every submodule commit the older history points
+      # at, and some of those no longer exist upstream. Only the commits pinned at this one are needed,
+      # and the next command fetches those.
+      - if [ -f .git/shallow ]; then git fetch --no-recurse-submodules --unshallow --tags; else git fetch --no-recurse-submodules --tags; fi
       - git submodule update --init --recursive --depth=1
 
   - name: publish
