@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <optional>
 #include <span>
+#include <stdexcept>
 
 #include <oxenc/hex.h>
 #include <session/pro_backend.hpp>
@@ -169,6 +170,25 @@ jobject serialize_pro_status_response(JNIEnv* env, const pb::ProStatusResponse& 
             static_cast<jlong>(resp.grace_period_duration.count()));
 }
 
+jobject serialize_payment_details_response(JNIEnv* env, const pb::PaymentDetailsResponse& resp) {
+    static BasicJavaClassInfo cls(env, "network/loki/messenger/libsession_util/pro/GetPaymentDetailsResponse",
+            "(Lnetwork/loki/messenger/libsession_util/pro/ProResponseHeader;Ljava/util/List;J"
+            "Ljava/lang/String;)V");
+    auto header = serialize_response_header(env, resp);
+    JavaLocalRef<jobject> items(env, jlist_from_collection(env, resp.items,
+            [](JNIEnv* env, const pb::ProPaymentItem& it) -> std::optional<JavaLocalRef<jobject>> {
+                return serialize_payment_item(env, it);
+            }));
+    std::optional<std::string_view> next_cursor;
+    if (resp.next_cursor)
+        next_cursor = *resp.next_cursor;
+    return env->NewObject(cls.java_class, cls.constructor,
+            header.get(),
+            items.get(),
+            static_cast<jlong>(resp.payments_total),
+            jstring_from_optional(env, next_cursor).get());
+}
+
 jobject serialize_revocations_response(JNIEnv* env, const pb::GetProRevocationsResponse& resp) {
     static BasicJavaClassInfo cls(env, "network/loki/messenger/libsession_util/pro/GetProRevocationsResponse",
             "(Lnetwork/loki/messenger/libsession_util/pro/ProResponseHeader;JJJLjava/util/List;)V");
@@ -217,6 +237,28 @@ Java_network_loki_messenger_libsession_1util_pro_BackendRequests_buildGetProStat
 
 extern "C"
 JNIEXPORT jobject JNICALL
+Java_network_loki_messenger_libsession_1util_pro_BackendRequests_buildGetPaymentDetailsRequest(
+        JNIEnv* env, jobject, jbyteArray master_private_key, jlong now_seconds, jint limit,
+        jstring before) {
+    return run_catching_cxx_exception_or_throws<jobject>(env, [=]() {
+        if (limit < 0)
+            throw std::invalid_argument("limit must not be negative");
+        // A null cursor becomes the empty string, which libsession reads as a request for the
+        // newest page.
+        std::optional<JavaStringRef> before_ref;
+        if (before)
+            before_ref.emplace(env, before);
+        auto req = pb::payment_details_request(
+                JavaByteArrayRef(env, master_private_key).get(),
+                std::chrono::sys_seconds{std::chrono::seconds(now_seconds)},
+                static_cast<uint32_t>(limit),
+                before_ref ? before_ref->view() : std::string_view{});
+        return serialize_pro_request(env, req);
+    });
+}
+
+extern "C"
+JNIEXPORT jobject JNICALL
 Java_network_loki_messenger_libsession_1util_pro_BackendRequests_buildRevocationsRequest(
         JNIEnv* env, jobject, jlong ticket) {
     return run_catching_cxx_exception_or_throws<jobject>(env, [=]() {
@@ -244,6 +286,16 @@ Java_network_loki_messenger_libsession_1util_pro_BackendRequests_parseProStatusR
     return run_catching_cxx_exception_or_throws<jobject>(env, [=]() {
         JavaStringRef json_ref(env, json);
         return serialize_pro_status_response(env, pb::parse_pro_status(json_ref.view()));
+    });
+}
+
+extern "C"
+JNIEXPORT jobject JNICALL
+Java_network_loki_messenger_libsession_1util_pro_BackendRequests_parsePaymentDetailsResponse(
+        JNIEnv* env, jobject, jstring json) {
+    return run_catching_cxx_exception_or_throws<jobject>(env, [=]() {
+        JavaStringRef json_ref(env, json);
+        return serialize_payment_details_response(env, pb::parse_payment_details(json_ref.view()));
     });
 }
 
