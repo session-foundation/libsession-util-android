@@ -187,7 +187,7 @@ data class ProProofResponse(
     )
 }
 
-/** One payment/subscription record from get-pro-status. */
+/** One payment/subscription record from get-pro-status or get-payment-details. */
 @Serializable
 @Keep
 data class ProPaymentItem(
@@ -242,8 +242,8 @@ data class ProPaymentItem(
 
 /**
  * Response to get-pro-status (endpoint `get_pro_status`, §3.4 — the "am I Pro?" read).
- * Carries the account status plus its single most-recent payment; the full payment history is a
- * separate (library-only) query and is not wired here.
+ * Carries the account status plus its single most-recent payment; the full payment history comes
+ * from [BackendRequests.buildGetPaymentDetailsRequest].
  */
 @Serializable
 @Keep
@@ -279,6 +279,22 @@ data class GetProStatusResponse(
         gracePeriod = Duration.ofSeconds(gracePeriodDurationSeconds),
     )
 }
+
+/**
+ * Response to get-payment-details: one page of the account's payment history, newest first.
+ */
+@Keep
+data class GetPaymentDetailsResponse(
+    override val header: ProResponseHeader,
+    val items: List<ProPaymentItem>,
+    /** The number of payments the backend holds for the account, which can exceed [items]'s size. */
+    val paymentsTotal: Long,
+    /**
+     * The cursor to pass as `before` for the next, older page, or null when there are no more pages.
+     * It is an opaque token that the backend rejects if altered, so pass it back exactly as received.
+     */
+    val nextCursor: String?,
+) : ProResponse
 
 /** One revocation-list entry. */
 @Keep

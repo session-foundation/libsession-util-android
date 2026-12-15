@@ -28,12 +28,27 @@ object BackendRequests : LibSessionUtilCApi() {
         nowSeconds: Long,
     ): ProRequest
 
+    /**
+     * Builds a request for one page of the master key's payment history, newest first.
+     *
+     * [limit] is the most payments the page may hold; the backend may return fewer. Pass a null
+     * [before] for the newest page, or a previous page's [GetPaymentDetailsResponse.nextCursor] to
+     * continue from where it ended. Throws if [limit] is negative or the key is the wrong size.
+     */
+    external fun buildGetPaymentDetailsRequest(
+        masterPrivateKey: ByteArray,
+        nowSeconds: Long,
+        limit: Int,
+        before: String?,
+    ): ProRequest
+
     external fun buildRevocationsRequest(ticket: Long): ProRequest
 
     // --- Response parsers (typed structs; check header.errors first) ---
 
     external fun parseProProofResponse(json: String): ProProofResponse
     external fun parseProStatusResponse(json: String): GetProStatusResponse
+    external fun parsePaymentDetailsResponse(json: String): GetPaymentDetailsResponse
     external fun parseRevocationsResponse(json: String): GetProRevocationsResponse
 
     // --- Provider URLs (libsession is the source of truth; null if none, e.g. stf/unknown) ---
